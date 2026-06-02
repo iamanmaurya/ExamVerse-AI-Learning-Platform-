@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExamVerse AI</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700;800&amp;family=Space+Grotesk:wght=400;500;600;700&amp;display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { primary: '#FFD60A', navy: '#0F172A', navyLight: '#1E293B', surface: '#F8FAFC', accent: '#3B82F6' },
+          fontFamily: { heading: ['Space Grotesk', 'sans-serif'], body: ['Plus Jakarta Sans', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    * { box-sizing: border-box; }
+    .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); }
+    .glass-light { background: rgba(255,255,255,0.8); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.3); }
+    .gradient-primary { background: linear-gradient(135deg, #FFD60A 0%, #FF9F1C 100%); }
+    .gradient-navy { background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); }
+    .text-gradient { background: linear-gradient(135deg, #FFD60A, #FF9F1C); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .animate-float { animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-10px); } }
+    .animate-pulse-slow { animation: pulse 2s ease-in-out infinite; }
+    .fade-in { animation: fadeIn 0.5s ease-out; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+    .question-palette-btn { width: 36px; height: 36px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .tab-active { border-bottom: 3px solid #FFD60A; color: #FFD60A; }
+    .badge-glow { box-shadow: 0 0 20px rgba(255,214,10,0.3); }
+  </style>
+ </head>
+ <body class="h-full bg-navy font-body text-white overflow-auto">
+  <div id="app" class="h-full w-full"></div>
+  <script>
+const BACKEND_URL = "http://127.0.0.1:5000";
+
+const APP = {
+  currentPage: 'landing',
+  user: null,
+  darkMode: true,
+  testResults: [],
+  bookmarks: [],
+  activeAnalysisResult: null,
+  streak: 3
+};
+
+let testState = { questions: [], answers: [], currentQ: 0, timeLeft: 90 * 60, timer: null, startTime: null };
+
+function navigate(page) {
+  APP.currentPage = page;
+  const app = document.getElementById('app');
+  app.innerHTML = '';
+  switch(page) {
+    case 'landing': renderLanding(); break;
+    case 'login': renderLogin(); break;
+    case 'register': renderRegister(); break;
+    case 'dashboard': renderDashboard(); break;
+    case 'mocktest': renderMockTestList(); break;
+    case 'test': startMockTestEngine(); break;
+    case 'analysis-report': renderAdvancedAnalysisReport(); break;
+    case 'ai': renderAI(); break;
+    case 'practice': renderPractice(); break;
+    case 'leaderboard': renderLeaderboard(); break;
+    case 'current-affairs': renderCurrentAffairs(); break;
+    case 'profile': renderProfile(); break;
+  }
+  if(window.lucide) lucide.createIcons();
+}
+
+function dashNav() {
+  return `
+    <nav class="w-full px-4 md:px-6 py-3 flex items-center justify-between border-b border-white/10 sticky top-0 z-50 bg-navy/95 backdrop-blur-md">
+      <div class="flex items-center gap-2" onclick="navigate('dashboard')">
+        <div class="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center"><i data-lucide="brain" class="w-4 h-4 text-navy"></i></div>
+        <span class="text-lg font-bold font-heading text-primary cursor-pointer">ExamVerse AI</span>
+      </div>
+      <div class="flex items-center gap-1 md:gap-4 text-xs md:text-sm overflow-x-auto">
+        <button onclick="navigate('dashboard')" class="px-2 md:px-3 py-1.5 rounded-lg hover:bg-white/10 transition whitespace-nowrap ${APP.currentPage==='dashboard'?'bg-white/10 text-primary':''}">Dashboard</button>
+        <button onclick="navigate('mocktest')" class="px-2 md:px-3 py-1.5 rounded-lg hover:bg-white/10 transition whitespace-nowrap ${APP.currentPage==='mocktest' || APP.currentPage==='test' || APP.currentPage==='analysis-report'?'bg-white/10 text-primary':''}">Mock Tests</button>
+        <button onclick="navigate('practice')" class="px-2 md:px-3 py-1.5 rounded-lg hover:bg-white/10 transition whitespace-nowrap ${APP.currentPage==='practice'?'bg-white/10 text-primary':''}">Practice</button>
+        <button onclick="navigate('leaderboard')" class="px-2 md:px-3 py-1.5 rounded-lg hover:bg-white/10 transition whitespace-nowrap ${APP.currentPage==='leaderboard'?'bg-white/10 text-primary':''}">Rank</button>
+        <button onclick="navigate('ai')" class="px-2 md:px-3 py-1.5 rounded-lg hover:bg-white/10 transition whitespace-nowrap ${APP.currentPage==='ai'?'bg-white/10 text-primary':''}">AI Core</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="navigate('profile')" class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm">${APP.user?APP.user.name[0].toUpperCase():'U'}</button>
+      </div>
+    </nav>
+  `;
+}
+
+function renderLanding() {
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full bg-gradient-to-br from-navy via-[#1a1a3e] to-navyLight">
+      <nav class="w-full px-4 md:px-8 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2"><div class="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center"><i data-lucide="brain" class="w-6 h-6 text-navy"></i></div><span class="text-xl font-bold font-heading text-primary">ExamVerse AI</span></div>
+        <div class="flex gap-3"><button onclick="navigate('login')" class="px-4 py-2 rounded-lg border border-white/20 text-sm">Login</button><button onclick="navigate('register')" class="px-4 py-2 rounded-lg text-sm font-semibold text-navy gradient-primary">Sign Up</button></div>
+      </nav>
+      <section class="w-full px-4 md:px-8 py-16 md:py-24 text-center max-w-5xl mx-auto">
+        <div class="inline-block px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">🚀 India's #1 AI Exam Platform</div>
+        <h1 class="text-3xl md:text-5xl lg:text-6xl font-bold font-heading leading-tight mb-6">Crack Your Dream Exam with AI-Powered Learning</h1>
+        <p class="text-lg md:text-xl text-gray-400 max-w-2xl mx-auto mb-10">Practice, Analyze, Improve and Succeed.</p>
+        <div class="flex flex-col sm:flex-row gap-4 justify-center">
+          <button onclick="navigate('register')" class="px-8 py-4 rounded-xl gradient-primary text-navy font-bold text-lg hover:scale-105 shadow-lg">Start Learning Free</button>
+          <button onclick="navigate('mocktest')" class="px-8 py-4 rounded-xl border-2 border-primary/30 text-primary font-bold text-lg">Take Free Mock Test</button>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderLogin() {
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full flex items-center justify-center p-4 bg-gradient-to-tr from-navy to-[#1a1a3e]">
+      <div class="w-full max-w-md glass rounded-2xl p-8 fade-in">
+        <h2 class="text-2xl font-bold font-heading text-center mb-6">Welcome Back</h2>
+        <form id="login-form" class="space-y-4" onsubmit="return false;">
+          <div><label class="text-sm text-gray-400 block mb-1">Email</label><input id="login-email" type="email" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white outline-none" required></div>
+          <div><label class="text-sm text-gray-400 block mb-1">Password</label><input id="login-pass" type="password" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white outline-none" required></div>
+          <div id="otp-area" class="hidden"><label class="text-sm text-primary block font-bold mb-1">Enter Gmail OTP Code</label><input id="login-otp" type="text" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-primary text-center tracking-widest text-white font-mono text-lg" placeholder="000000"></div>
+          <button id="auth-btn" onclick="executeBackendLogin()" class="w-full py-3 rounded-xl gradient-primary text-navy font-bold">Request Secure OTP</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+async function executeBackendLogin() {
+  const email = document.getElementById('login-email').value;
+  const password = document.getElementById('login-pass').value;
+  const otpInput = document.getElementById('login-otp').value;
+  const otpArea = document.getElementById('otp-area');
+  const authBtn = document.getElementById('auth-btn');
+
+  if(otpArea.classList.contains('hidden')) {
+    authBtn.innerText = "Connecting Framework SMTP Layer...";
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/auth/request-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, action: 'login' }) });
+      const data = await res.json();
+      if(data.isOk) { otpArea.classList.remove('hidden'); authBtn.innerText = "Commit Verification Token"; } else { alert(data.msg); authBtn.innerText = "Request Secure OTP"; }
+    } catch(e) { alert("Backend routing mismatch error."); authBtn.innerText = "Request Secure OTP"; }
+  } else {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/auth/verify-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, otp: otpInput }) });
+      const data = await res.json();
+      if(data.isOk) { APP.user = data.user; await syncHistory(); navigate('dashboard'); } else { alert(data.msg); }
+    } catch(e) { alert("Authorization token validation failed."); }
+  }
+}
+
+function renderRegister() {
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full flex items-center justify-center p-4 bg-gradient-to-tr from-navy to-[#1a1a3e]">
+      <div class="w-full max-w-md glass rounded-2xl p-8 fade-in">
+        <h2 class="text-2xl font-bold font-heading text-center mb-6">Create Account</h2>
+        <form id="reg-form" class="space-y-4" onsubmit="return false;">
+          <div><label class="text-sm text-gray-400 block mb-1">Full Name</label><input id="reg-name" type="text" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white outline-none" required></div>
+          <div><label class="text-sm text-gray-400 block mb-1">Email Address</label><input id="reg-email" type="email" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white outline-none" required></div>
+          <div><label class="text-sm text-gray-400 block mb-1">Target Exam Core Preference</label>
+            <select id="reg-exam" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white bg-navy outline-none">
+              <option value="SSC CGL">SSC CGL Core</option><option value="Banking PO">Banking PO Master</option><option value="Railway RRB">Railway RRB Track</option><option value="UPSC CSE">UPSC CSE Matrix</option>
+            </select>
+          </div>
+          <div><label class="text-sm text-gray-400 block mb-1">Password</label><input id="reg-pass" type="password" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white outline-none" required></div>
+          <div id="reg-otp-area" class="hidden"><label class="text-sm text-primary block font-bold mb-1">Enter Registration OTP</label><input id="reg-otp" type="text" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-primary text-center font-mono text-white text-lg tracking-widest" placeholder="000000"></div>
+          <button id="reg-btn" onclick="executeBackendRegister()" class="w-full py-3 rounded-xl gradient-primary text-navy font-bold">Initialize Configuration</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+async function executeBackendRegister() {
+  const name = document.getElementById('reg-name').value;
+  const email = document.getElementById('reg-email').value;
+  const exam = document.getElementById('reg-exam').value;
+  const password = document.getElementById('reg-pass').value;
+  const otpInput = document.getElementById('reg-otp').value;
+  const otpArea = document.getElementById('reg-otp-area');
+  const regBtn = document.getElementById('reg-btn');
+
+  if(otpArea.classList.contains('hidden')) {
+    regBtn.innerText = "Deploying SMTP Handshake System...";
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/auth/request-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, action: 'register' }) });
+      const data = await res.json();
+      if(data.isOk) { otpArea.classList.remove('hidden'); regBtn.innerText = "Commit Verification Token"; alert("OTP Code transmitted successfully."); } else { alert(data.msg); regBtn.innerText = "Initialize Configuration"; }
+    } catch(e) { alert("Server connection fault path."); regBtn.innerText = "Initialize Configuration"; }
+  } else {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/auth/verify-register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, email, exam, password, otp: otpInput }) });
+      const data = await res.json();
+      if(data.isOk) { APP.user = data.user; navigate('dashboard'); } else { alert(data.msg); }
+    } catch(e) { alert("Verification mapping trace dropped."); }
+  }
+}
+
+function renderDashboard() {
+  const totalTests = APP.testResults.length;
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full style="background:linear-gradient(180deg,#0F172A,#0d1321);">
+      ${dashNav()}
+      <main class="w-full max-w-7xl mx-auto px-4 md:px-6 py-6 fade-in">
+        <h1 class="text-2xl font-bold font-heading mb-6">Hello ${APP.user.name} 👋</h1>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <div class="glass rounded-xl p-4"><div class="text-2xl font-bold text-primary">${totalTests}</div><div class="text-xs text-gray-400">Mocks Attempted</div></div>
+          <div class="glass rounded-xl p-4"><div class="text-2xl font-bold text-emerald-400">Active Tracker</div><div class="text-xs text-gray-400">${APP.streak} Day Streak</div></div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          <button onclick="navigate('mocktest')" class="glass rounded-xl p-5 text-center hover:border-primary/30 flex flex-col items-center justify-center gap-2"><i data-lucide="play-circle" class="w-6 h-6 text-primary"></i><span class="text-sm font-semibold">Simulated Mock Engine</span></button>
+          <button onclick="navigate('ai')" class="glass rounded-xl p-5 text-center hover:border-primary/30 flex flex-col items-center justify-center gap-2"><i data-lucide="sparkles" class="w-6 h-6 text-primary"></i><span class="text-sm font-semibold">AI Cognitive Core Workspace</span></button>
+        </div>
+        <div class="glass rounded-xl p-6">
+          <h3 class="font-bold mb-3 font-heading">Historical Progress Ledger</h3>
+          <div class="space-y-2">
+            ${APP.testResults.length === 0 ? '<p class="text-xs text-slate-500 italic p-1">No execution parameters logged inside MongoDB clusters.</p>' : APP.testResults.map(r=>`
+              <div class="flex items-center justify-between p-3 rounded-xl bg-white/[0.01] border border-white/5 text-xs">
+                <div><span class="font-bold text-primary">${r.exam_type} Suite</span> • <span class="text-slate-500">${new Date(r.saved_at).toLocaleDateString()}</span></div>
+                <div class="font-mono font-bold text-slate-200">${r.score} Pts (${r.accuracy}% Accuracy Rating)</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </main>
+    </div>
+  `;
+}
+
+function renderMockTestList() {
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full bg-[#0B0F19]">
+      ${dashNav()}
+      <main class="w-full max-w-4xl mx-auto px-4 py-6">
+        <h1 class="text-xl font-bold font-heading mb-1">Standardized Examination Simulators</h1>
+        <p class="text-xs text-slate-400 mb-6">Select your targeted track repository to assemble exact 100 questions array structures.</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${["SSC CGL", "Banking PO", "Railway RRB", "UPSC CSE"].map(exam=>`
+            <div class="glass rounded-xl p-5 border border-white/5 hover:border-primary/20 transition flex flex-col justify-between">
+              <div><h3 class="font-bold text-slate-100">${exam} Blueprint Assessment</h3><p class="text-xs text-slate-400 mt-1 mb-4">100 Dynamic Evaluation Matrix Elements • 90 Minutes System Lifespan Clock.</p></div>
+              <button onclick="initializeDynamicMockEngine('${exam}')" class="w-full py-2.5 rounded-lg gradient-primary text-navy font-bold text-xs uppercase tracking-wide">Launch Live Node Engine</button>
+            </div>
+          `).join('')}
+        </div>
+      </main>
+    </div>
+  `;
+}
+
+async function initializeDynamicMockEngine(examType) {
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/mocks/generate?exam_type=${encodeURIComponent(examType)}`);
+    const questions = await res.json();
+    if(questions && questions.length > 0) {
+      testState = { exam_type: examType, questions: questions, answers: new Array(questions.length).fill(null), currentQ: 0, timeLeft: 90 * 60, startTime: Date.now(), timer: null };
+      navigate('test');
+    } else { alert("Empty questions list payload response."); }
+  } catch(e) { alert("Computational pipeline error connection."); }
+}
+
+function startMockTestEngine() {
+  renderTestLayout();
+  testState.timer = setInterval(()=>{
+    testState.timeLeft--;
+    const display = document.getElementById('timer-display');
+    if(display) display.innerText = formatTime(testState.timeLeft);
+    if(testState.timeLeft <= 0) commitEvaluationMatrix();
+  }, 1000);
+}
+
+function renderTestLayout() {
+  const {questions, currentQ, answers} = testState;
+  const q = questions[currentQ];
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full flex flex-col bg-navy overflow-hidden">
+      <div class="w-full px-4 py-3 border-b border-white/10 flex justify-between items-center bg-[#0B0F19] shrink-0">
+        <span class="text-xs font-bold text-primary tracking-wider uppercase">${testState.exam_type} RUNTIME SANDBOX</span>
+        <div id="timer-display" class="text-sm font-mono font-bold text-slate-200 bg-white/5 border border-white/10 px-3 py-1 rounded-lg">${formatTime(testState.timeLeft)}</div>
+        <button onclick="commitEvaluationMatrix()" class="px-4 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold hover:bg-red-500/20 transition">Terminate Simulator</button>
+      </div>
+      
+      <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        <div class="flex-1 p-4 sm:p-6 overflow-y-auto pb-24 md:pb-6">
+          <div class="max-w-3xl mx-auto">
+            <div class="flex flex-wrap items-center gap-1.5 mb-4">
+              <span class="px-2 py-0.5 rounded text-[10px] tracking-wide font-bold bg-primary/10 text-primary border border-primary/20">ITEM ${currentQ+1}/${questions.length}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] tracking-wide font-medium bg-blue-500/10 text-blue-400 border border-blue-500/10">${q.section}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] tracking-wide font-medium bg-slate-500/10 text-slate-300 border border-white/5">${q.topic}</span>
+            </div>
+            
+            <h2 class="text-base sm:text-lg font-medium mb-6 text-slate-100 leading-relaxed">${q.q}</h2>
+            <div class="space-y-2.5">
+              ${q.options.map((opt,i)=>`
+                <button onclick="selectActiveItemAnswer(${i})" class="w-full text-left p-3.5 rounded-xl border text-xs sm:text-sm transition flex items-center ${answers[currentQ]===i?'border-primary bg-primary/5 text-primary font-medium':'border-white/5 bg-white/[0.01] hover:bg-white/5 text-slate-300'}">
+                  <span class="w-6 h-6 rounded bg-white/5 flex items-center justify-center mr-3 font-bold text-xs text-slate-400 shrink-0">${String.fromCharCode(65+i)}</span>
+                  <span>${opt}</span>
+                </button>
+              `).join('')}
+            </div>
+            
+            <div class="flex justify-between items-center mt-8 pt-4 border-t border-white/5">
+              <button onclick="prevTestQuestion()" class="px-4 py-1.5 rounded-lg border border-white/10 bg-white/5 text-xs font-bold text-slate-300 ${currentQ===0?'opacity-30 pointer-events-none':''}">Back</button>
+              <button onclick="nextTestQuestion()" class="px-5 py-1.5 rounded-lg gradient-primary text-navy font-bold text-xs">${currentQ===questions.length-1?'Commit Matrix':'Advance Item'}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="w-full md:w-64 border-t md:border-t-0 md:border-l border-white/10 bg-[#0B0F19] p-4 flex flex-col justify-between overflow-y-auto max-h-48 md:max-h-none shrink-0">
+          <div>
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5">100 Item Grid Array</h4>
+            <div class="grid grid-cols-6 xs:grid-cols-8 md:grid-cols-4 gap-1.5 overflow-y-auto max-h-36 md:max-h-none">
+              ${questions.map((_,i)=>`
+                <button onclick="jumpToPaletteIndex(${i})" class="question-palette-btn ${i===currentQ?'ring-2 ring-primary ring-offset-2 ring-offset-navy':''} ${answers[i]!==null?'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20':'bg-slate-800 text-slate-400'}">${i+1}</button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  if(window.lucide) lucide.createIcons();
+}
+
+function selectActiveItemAnswer(idx) { testState.answers[testState.currentQ] = idx; renderTestLayout(); }
+function prevTestQuestion() { if(testState.currentQ > 0) { testState.currentQ--; renderTestLayout(); } }
+function nextTestQuestion() { if(testState.currentQ < testState.questions.length - 1) { testState.currentQ++; renderTestLayout(); } else { commitEvaluationMatrix(); } }
+function jumpToPaletteIndex(idx) { testState.currentQ = idx; renderTestLayout(); }
+function formatTime(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+
+async function commitEvaluationMatrix() {
+  clearInterval(testState.timer);
+  const responsesPayload = testState.questions.map((q, i) => ({
+    q_index: i, selected: testState.answers[i], correct: q.correct, section: q.section, topic: q.topic
+  }));
+  const timeTakenSec = Math.round((Date.now() - testState.startTime)/1000);
+
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/results/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_email: APP.user.email, exam_type: testState.exam_type, responses: responsesPayload, time_taken: timeTakenSec })
+    });
+    const data = await res.json();
+    if(data.isOk) {
+      APP.activeAnalysisResult = data.analysis;
+      await syncHistory();
+      navigate('analysis-report');
+    } else { navigate('dashboard'); }
+  } catch(e) { navigate('dashboard'); }
+}
+
+function renderAdvancedAnalysisReport() {
+  const report = APP.activeAnalysisResult;
+  if(!report) { navigate('dashboard'); return; }
+
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full bg-[#0B0F19]">
+      ${dashNav()}
+      <main class="w-full max-w-4xl mx-auto px-4 py-6 fade-in">
+        <div class="text-center mb-6"><h1 class="text-2xl font-bold font-heading text-primary">Advanced Diagnostic Performance Ledger</h1><p class="text-xs text-slate-400 mt-1">Compiled telemetry evaluation parameters trace complete.</p></div>
+        
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div class="glass rounded-xl p-4 text-center"><div class="text-2xl font-bold text-primary">${report.score}</div><div class="text-xs text-slate-400 mt-0.5">Final Rating Score</div></div>
+          <div class="glass rounded-xl p-4 text-center"><div class="text-2xl font-bold text-emerald-400">${report.correct}</div><div class="text-xs text-slate-400 mt-0.5">Valid Matrices</div></div>
+          <div class="glass rounded-xl p-4 text-center"><div class="text-2xl font-bold text-red-400">${report.wrong}</div><div class="text-xs text-slate-400 mt-0.5">Invalid Vectors</div></div>
+          <div class="glass rounded-xl p-4 text-center"><div class="text-2xl font-bold text-slate-300">${report.accuracy}%</div><div class="text-xs text-slate-400 mt-0.5">Precision Curve</div></div>
+        </div>
+
+        <div class="glass rounded-xl p-5 mb-6">
+          <h3 class="font-heading font-bold text-sm mb-3 text-slate-200 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4 text-primary"></i> AI Cognitive Evaluation Diagnostics Feedback</h3>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed bg-white/[0.01] border border-white/5 p-4 rounded-xl">${report.feedback}</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <div class="glass rounded-xl p-5">
+            <h4 class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-3">Strong Area Configuration Assets</h4>
+            <div class="space-y-1.5">${report.strong_topics.length === 0 ? '<div class="text-xs text-slate-500 italic">No assets mapped.</div>' : report.strong_topics.map(t=>`<div class="text-xs text-slate-300 bg-emerald-500/5 border border-emerald-500/10 px-3 py-1.5 rounded-lg">✓ Perfect calibration curve verified inside <b>${t}</b></div>`).join('')}</div>
+          </div>
+          <div class="glass rounded-xl p-5">
+            <h4 class="text-xs font-bold text-red-400 uppercase tracking-wider mb-3">Deficit Target Leakages</h4>
+            <div class="space-y-1.5">${report.weak_topics.length === 0 ? '<div class="text-xs text-slate-500 italic">No leaks identified.</div>' : report.weak_topics.map(t=>`<div class="text-xs text-slate-300 bg-red-500/5 border border-red-500/10 px-3 py-1.5 rounded-lg">⚠️ Tracking threshold leakage inside <b>${t}</b></div>`).join('')}</div>
+          </div>
+        </div>
+
+        <div class="text-center"><button onclick="navigate('dashboard')" class="px-6 py-3 rounded-xl gradient-primary text-navy font-bold text-sm">Return Workspace Console</button></div>
+      </main>
+    </div>
+  `;
+  if(window.lucide) lucide.createIcons();
+}
+
+function renderAI() {
+  document.getElementById('app').innerHTML = `
+    <div class="w-full min-h-full bg-[#0B0F19]">
+      ${dashNav()}
+      <main class="w-full max-w-4xl mx-auto px-4 py-6 grid grid-cols-1 md:grid-cols-12 gap-5">
+        <div class="md:col-span-8 glass rounded-2xl p-5 flex flex-col h-[410px]">
+          <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-400 mb-3 border-b border-white/5 pb-2">Active AI Agent Console Workspace</h3>
+          <div id="ai-chat" class="flex-1 overflow-y-auto space-y-3 text-xs sm:text-sm pr-1">
+            <div class="p-3 rounded-xl bg-primary/5 border border-primary/10 text-slate-300">⚡ <b>Agent Workspace Live:</b> Inquire about analytical arrays like 'time and work', 'percentage' or 'profit and loss' to evaluate structural feedback loops.</div>
+          </div>
+          <form id="ai-form" class="flex gap-2 mt-4" onsubmit="executeAICoreQuery(event)">
+            <input id="ai-input" type="text" class="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white outline-none text-xs" placeholder="Ask a conceptual parameter question...">
+            <button type="submit" class="px-4 py-2.5 rounded-xl gradient-primary text-navy font-bold text-xs uppercase tracking-wide">Query Core</button>
+          </form>
+        </div>
+      </main>
+    </div>
+  `;
+  if(window.lucide) lucide.createIcons();
+}
+
+async function executeAICoreQuery(event) {
+  event.preventDefault();
+  const input = document.getElementById('ai-input');
+  const chat = document.getElementById('ai-chat');
+  const val = input.value.trim();
+  if(!val) return;
+  chat.innerHTML += `<div class="p-2.5 rounded-xl bg-white/5 text-right ml-auto text-slate-300 text-xs w-fit">${val}</div>`;
+  input.value = '';
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/ai/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: val }) });
+    const data = await res.json();
+    chat.innerHTML += `<div class="p-2.5 rounded-xl bg-primary/5 border border-primary/10 text-slate-200 text-xs leading-relaxed">${data.reply}</div>`;
+    chat.scrollTop = chat.scrollHeight;
+  } catch(e) { chat.innerHTML += `<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">Error mapping computational interface vectors.</div>`; }
+}
+
+function renderPractice() { navigate('dashboard'); }
+function renderLeaderboard() { navigate('dashboard'); }
+function renderCurrentAffairs() { navigate('dashboard'); }
+function renderProfile() { navigate('landing'); }
+
+navigate('landing');
+  </script>
+ </body>
+</html>
+
